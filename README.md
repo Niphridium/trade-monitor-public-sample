@@ -63,6 +63,33 @@ Each signal carries its parameters, statistics, the trades behind it and a SHA-2
 
 Public trade data has no account identity. These rules point at a minute or a day on a pair for review; they do not identify a trader or prove intent. Planted cases show that the rules fire where they should on this fixture, not how they perform on real markets. Python 3.10+, standard library only.
 
+## Order-level rules: spoofing and layering (Python)
+
+Trades alone cannot show spoofing: the evidence is in orders that were cancelled. `engine/generate_orders.py` builds a three-hour synthetic order log for `SYN/USDT` with a small matching engine: every order, fill and cancellation, each with an invented account. `engine/order_rules.py` rebuilds the book from that log and runs two rules.
+
+| Code | Rule | What it looks for |
+|---|---|---|
+| LOG-03 (R26) | Spoofing | Large orders cancelled within 1 second after the account's small trade on the other side; at least 3 episodes in 30 minutes |
+| LOG-04 (R27) | Layering | The same, with the cancelled orders on at least 3 price levels; one episode is enough |
+
+In both, the cancelled size must be at least 5x the account's own order on the traded side and at least 25% of the visible size near the best price, almost unfilled, and resting for no more than 30 seconds.
+
+The log also holds three decoys that must stay silent: a market maker who quotes both sides and re-quotes after every fill, an account that cancels large bids without trading, and a buyer whose ladder stays in the book.
+
+```sh
+cd engine
+python3 run_orders_demo.py
+```
+
+```
+R26-v1 2026-11-02T10:52 | ACC-SPOOF: 3 episodes, last: BUY orders for 60.0 on 1 level(s) cancelled 350 ms after a SELL of 2.0 · 39% of visible depth
+R27-v1 2026-11-02T11:25 | ACC-LAYER: BUY orders for 75.0 on 5 level(s) cancelled 350 ms after a SELL of 3.0 · 42% of visible depth
+```
+
+[Case walkthrough: how an analyst would read the layering signal](docs/CASE_LAYERING.md)
+
+Known limits: cancelling more slowly or splitting the behaviour across accounts escapes these rules, and a test keeps the first one visible. The thresholds are illustrative and have not been calibrated on real orders. Public market data has no owners, so these rules need an exchange's or broker's own log.
+
 ## Privacy
 
 No employer, customer, account or actual exchange data is included. The page has no application backend, telemetry, external scripts, fonts or automatic market requests. It generates data in the browser. Opening the public website still sends normal web requests to its hosting provider. See [PRIVACY.md](PRIVACY.md).
